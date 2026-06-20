@@ -15,6 +15,17 @@ dist/
 # Local smoke-test outputs
 .smoke-run/
 .tmp/
+.smoke-run*/
+
+# Data directories (generated content, not source)
+data/raw_pdfs/
+data/db/
+data/review_exports/
+outputs/raw-pdfs-test-report/
+graphify-out/
+
+# Test temp directory (--basetemp override)
+.pytest-tmp/
 
 # Git worktrees used for parallel issue work
 .worktrees/
