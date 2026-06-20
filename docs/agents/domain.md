@@ -8,6 +8,7 @@ This is a single-context repo for a local financial report extraction system.
 - `docs/design.md`
 - The relevant file under `docs/specs/`
 - The relevant plan under `docs/plans/`
+- For v2 (HK/US market) work, also read `docs/v2/README.md` and `docs/plans/2026-06-20-v2-hk-milestone-plan.md`
 
 ## Domain Vocabulary
 

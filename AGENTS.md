@@ -25,8 +25,9 @@ Before changing code, read:
 2. `docs/design.md`
 3. The relevant contract under `docs/specs/`
 4. The relevant issue or plan section
+5. For v2 (HK/US market) work: `docs/v2/README.md` + `docs/plans/2026-06-20-v2-hk-milestone-plan.md`
 
-Use `docs/plans/2026-05-31-mvp.md` as historical context for the completed MVP foundation. New extraction work should get a new plan instead of extending that MVP plan in place.
+Use `docs/plans/2026-05-31-mvp.md` as historical context for the completed MVP foundation. v2 work should reference the v2 milestone plan instead of extending the MVP plan.
 
 ## Current Documentation Map
 
@@ -35,7 +36,9 @@ Use `docs/plans/2026-05-31-mvp.md` as historical context for the completed MVP f
 - `docs/specs/rule-packs.md` defines YAML market rules and validation behavior.
 - `docs/specs/review-workbook.md` defines the Excel review/correction contract.
 - `docs/plans/` contains executable implementation plans.
+- `docs/v2/` contains v2 entry point, scope, and milestone breakdown.
 - `docs/research/` is background only, not an implementation contract.
+- Root `CONTEXT.md` is not used — domain vocabulary lives in `docs/agents/domain.md` and `docs/v2/`.
 
 ## Agent Skills
 
@@ -50,6 +53,8 @@ Use the default five-label triage vocabulary. See `docs/agents/triage-labels.md`
 ### Domain docs
 
 This is a single-context repo. Domain docs currently live under `docs/`; no root `CONTEXT.md` or ADRs exist yet. See `docs/agents/domain.md`.
+
+**Note on CONTEXT.md:** The remote `codex/v2-hk-financials-normalizer` branch introduced a root `CONTEXT.md`. This does not conform to the repo's current documentation convention (all docs go under `docs/`). Domain glossary from that CONTEXT.md has been absorbed into `docs/v2/` — do not create or restore a root CONTEXT.md.
 
 ## Development Workflow
 
@@ -95,7 +100,7 @@ python -m fin_report_extractor.cli import-pdf .smoke-run\raw\sample.pdf --audit-
 - Do not auto-correct financial numbers after validation failures.
 - Preserve raw extraction evidence; corrections must be append-only.
 - Keep trusted data limited to `verified`, `verified_with_rounding`, and `manually_confirmed` facts.
-- Real `pdfplumber` and Camelot extraction belong to the next implementation phase; the MVP foundation only scaffolds interfaces.
+- PdfPlumber, PyMuPDF, and Camelot extractors are all implemented. PdfPlumber is the primary; PyMuPDF is the automatic fallback for borderless HK tables; Camelot is the grid-mode alternative (requires `camelot-py[cv]`).
 
 ## Before Finishing
 
