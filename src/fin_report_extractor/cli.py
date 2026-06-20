@@ -352,6 +352,77 @@ def _export_v2_workbook(args: argparse.Namespace) -> None:
     print(output_path)
 
 
+def _store_three_layer(args: argparse.Namespace) -> None:
+    """Store raw / normalized / approved data into DuckDB."""
+    from fin_report_extractor.v2.three_layer_store import store_three_layers
+
+    audit_path = Path(args.audit_db)
+    analytics_path = Path(args.analytics_db)
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+    analytics_path.parent.mkdir(parents=True, exist_ok=True)
+
+    from fin_report_extractor.analytics_db import initialize_analytics_db
+
+    initialize_analytics_db(analytics_path)
+
+    conn = connect_audit_db(audit_path)
+    try:
+        initialize_audit_db(conn)
+        summary = store_three_layers(
+            conn, analytics_path, args.extraction_run_id
+        )
+    finally:
+        conn.close()
+
+    print(
+        f"raw: {summary.raw_fact_count} cells | "
+        f"normalized: {summary.normalized_fact_count} facts | "
+        f"approved: {summary.approved_fact_count} facts"
+    )
+    print(f"combined view: {summary.combined_view_name}")
+
+
+def _e2e_run(args: argparse.Namespace) -> None:
+    """Run the full pipeline end-to-end: register → workbook → publish."""
+    from fin_report_extractor.v2.e2e_pipeline import e2e_run as e2e_orch
+
+    audit_path = Path(args.audit_db)
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = connect_audit_db(audit_path)
+    try:
+        initialize_audit_db(conn)
+
+        result = e2e_orch(
+            conn,
+            pdf_path=Path(args.pdf_path) if args.pdf_path else None,
+            extraction_run_id=args.extraction_run_id,
+            market=args.market,
+            company_id=args.company_id,
+            company_name=args.company_name,
+            fiscal_year=args.fiscal_year,
+            report_type=args.report_type,
+            rules_root=Path(args.rules_root),
+            output_path=Path(args.output) if args.output else None,
+            analytics_db_path=Path(args.analytics_db) if args.publish else None,
+            compare_fixture=args.compare_fixture,
+        )
+    finally:
+        conn.close()
+
+    print(f"extraction_run_id={result.extraction_run_id}")
+    print(f"report_id={result.report_id}")
+    print(f"statements={len(result.normalized_report.statements)}")
+    print(f"qa_flags={len(result.approval_decision.qa_flags)}")
+    print(f"approval_status={result.approval_decision.status}")
+    if result.workbook_path:
+        print(f"workbook={result.workbook_path}")
+    if result.published_version_id:
+        print(f"published_version_id={result.published_version_id}")
+    if result.fixture_match is not None:
+        print(f"fixture_match={'PASS' if result.fixture_match else 'FAIL'}")
+
+
 def _dry_run(args: argparse.Namespace) -> None:
     """Run a dry-run of the v2 pipeline using fixture data.
 
@@ -562,12 +633,34 @@ def build_parser() -> argparse.ArgumentParser:
     export_pdf.add_argument("--output")
     export_pdf.set_defaults(func=_export_pdf_statements)
 
+    store_3l = subparsers.add_parser("store-three-layer")
+    store_3l.add_argument("extraction_run_id")
+    store_3l.add_argument("--audit-db", default="data/db/audit.sqlite")
+    store_3l.add_argument("--analytics-db", default="data/db/analytics.duckdb")
+    store_3l.set_defaults(func=_store_three_layer)
+
     v2_wb = subparsers.add_parser("export-v2-workbook")
     v2_wb.add_argument("extraction_run_id")
     v2_wb.add_argument("--audit-db", default="data/db/audit.sqlite")
     v2_wb.add_argument("--market")
     v2_wb.add_argument("--output")
     v2_wb.set_defaults(func=_export_v2_workbook)
+
+    e2e_run = subparsers.add_parser("e2e-run")
+    e2e_run.add_argument("--pdf-path", type=str)
+    e2e_run.add_argument("--extraction-run-id")
+    e2e_run.add_argument("--audit-db", default="data/db/audit.sqlite")
+    e2e_run.add_argument("--analytics-db", default="data/db/analytics.duckdb")
+    e2e_run.add_argument("--market")
+    e2e_run.add_argument("--company-id")
+    e2e_run.add_argument("--company-name")
+    e2e_run.add_argument("--fiscal-year", type=int)
+    e2e_run.add_argument("--report-type")
+    e2e_run.add_argument("--rules-root", default="rules")
+    e2e_run.add_argument("--output")
+    e2e_run.add_argument("--publish", action="store_true")
+    e2e_run.add_argument("--compare-fixture", choices=["meituan"])
+    e2e_run.set_defaults(func=_e2e_run)
 
     dry_run = subparsers.add_parser("dry-run")
     dry_run.add_argument("--audit-db", default="/tmp/dry_run.sqlite")
