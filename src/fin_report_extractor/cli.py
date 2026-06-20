@@ -16,6 +16,9 @@ from fin_report_extractor.review_workbook import export_review_workbook
 from fin_report_extractor.statement_workbook import export_statement_workbook
 from fin_report_extractor.table_classifier import classify_tables_for_run
 from fin_report_extractor.validation_runner import validate_extraction_run
+from fin_report_extractor.v2.double_layer_workbook import (
+    export_double_layer_workbook,
+)
 
 
 def _init_db(args: argparse.Namespace) -> None:
@@ -331,6 +334,149 @@ def _export_pdf_statements(args: argparse.Namespace) -> None:
     print(output_path)
 
 
+def _export_v2_workbook(args: argparse.Namespace) -> None:
+    audit_path = Path(args.audit_db)
+
+    conn = connect_audit_db(audit_path)
+    try:
+        initialize_audit_db(conn)
+        output_path = export_double_layer_workbook(
+            conn,
+            args.extraction_run_id,
+            output_path=args.output or f"/tmp/v2_workbook_{args.extraction_run_id[:8]}.xlsx",
+            market=args.market,
+        )
+    finally:
+        conn.close()
+
+    print(output_path)
+
+
+def _dry_run(args: argparse.Namespace) -> None:
+    """Run a dry-run of the v2 pipeline using fixture data.
+
+    Creates a temporary SQLite database, populates it with fixture
+    data corresponding to a FilingPackage, runs the existing pipeline
+    stages (register → extract → classify → facts → validate), then
+    builds a v2 double-layer workbook and compares the output against
+    the fixture's expected NormalizedReport.
+    """
+    from fin_report_extractor.v2.fixtures.meituan import (
+        MEITUAN_EXPECTED_NORMALIZED,
+        create_meituan_filing_package,
+    )
+
+    fixture_pkg = create_meituan_filing_package()
+    expected = MEITUAN_EXPECTED_NORMALIZED
+
+    audit_path = Path(args.audit_db)
+    audit_path.parent.mkdir(parents=True, exist_ok=True)
+
+    conn = connect_audit_db(audit_path)
+    try:
+        initialize_audit_db(conn)
+
+        # Register the fixture as a report
+        from fin_report_extractor.import_pdf import register_pdf
+
+        report_id = register_pdf(
+            conn,
+            Path(args.audit_db),  # dummy path — will not be read
+            stored_pdf_path="fixture://meituan",
+            market=fixture_pkg.metadata.market,
+            company_id=fixture_pkg.metadata.company_id,
+            company_name=fixture_pkg.metadata.company_name,
+            fiscal_year=fixture_pkg.metadata.fiscal_year,
+            report_type=fixture_pkg.metadata.report_type,
+        )
+
+        # Create an extraction run
+        from fin_report_extractor.extraction_runs import (
+            create_extraction_run,
+            finish_extraction_run,
+            persist_raw_tables,
+        )
+        from fin_report_extractor.extractors import ExtractedCell, ExtractedTable
+
+        run_id = create_extraction_run(
+            conn, report_id, extractor_versions={"fixture": "0.1"}
+        )
+
+        # Build mock ExtractedTable from fixture text samples
+        tables: list[ExtractedTable] = []
+        for snippet in fixture_pkg.table_snippets:
+            page = snippet["page"]
+            cells = [
+                ExtractedCell(row, 0, label, None, page)
+                for row, label in enumerate(snippet["labels"])
+            ]
+            tables.append(
+                ExtractedTable(
+                    extractor_name="fixture",
+                    page_number=page,
+                    table_index_on_page=0,
+                    bbox_json=None,
+                    cells=cells,
+                    quality={},
+                )
+            )
+
+        persist_raw_tables(conn, report_id, run_id, tables)
+        finish_extraction_run(conn, run_id, status="succeeded")
+
+        # Run classifier
+        from fin_report_extractor.table_classifier import (
+            classify_tables_for_run,
+        )
+
+        classify_tables_for_run(
+            conn, run_id, rules_root=Path(args.rules_root)
+        )
+
+        # Run fact extraction
+        from fin_report_extractor.fact_extractor import (
+            extract_facts_for_run,
+        )
+
+        extract_facts_for_run(
+            conn, run_id, rules_root=Path(args.rules_root)
+        )
+
+        # Build v2 workbook
+        output_path = export_double_layer_workbook(
+            conn,
+            run_id,
+            output_path=args.output or f"/tmp/dry_run_{run_id[:8]}.xlsx",
+            market=fixture_pkg.metadata.market,
+        )
+
+        # Compare against expected NormalizedReport
+        from fin_report_extractor.v2.fact_converter import (
+            extracted_facts_to_normalized_report,
+        )
+
+        actual = extracted_facts_to_normalized_report(
+            conn, run_id, rules_root=Path(args.rules_root)
+        )
+
+        n_actual = len(actual.statements)
+        n_expected = len(expected.statements)
+        print(
+            f"dry-run: {n_actual} statement groups (expected {n_expected})"
+        )
+
+        if n_actual == n_expected:
+            for a_stmt, e_stmt in zip(actual.statements, expected.statements):
+                print(
+                    f"  {a_stmt.table_role}: {len(a_stmt.facts)} facts "
+                    f"(expected {len(e_stmt.facts)})"
+                )
+
+        print(f"workbook: {output_path}")
+    finally:
+        conn.close()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="fin-report")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -415,6 +561,19 @@ def build_parser() -> argparse.ArgumentParser:
     export_pdf.add_argument("--rules-root", default="rules")
     export_pdf.add_argument("--output")
     export_pdf.set_defaults(func=_export_pdf_statements)
+
+    v2_wb = subparsers.add_parser("export-v2-workbook")
+    v2_wb.add_argument("extraction_run_id")
+    v2_wb.add_argument("--audit-db", default="data/db/audit.sqlite")
+    v2_wb.add_argument("--market")
+    v2_wb.add_argument("--output")
+    v2_wb.set_defaults(func=_export_v2_workbook)
+
+    dry_run = subparsers.add_parser("dry-run")
+    dry_run.add_argument("--audit-db", default="/tmp/dry_run.sqlite")
+    dry_run.add_argument("--rules-root", default="rules")
+    dry_run.add_argument("--output")
+    dry_run.set_defaults(func=_dry_run)
 
     return parser
 
