@@ -64,7 +64,25 @@ def _utc_now_iso() -> str:
 
 
 def _normalize_label(value: str) -> str:
-    return " ".join(value.strip().lower().split())
+    result = " ".join(value.strip().lower().split())
+    # Normalize common full-width punctuation to half-width
+    # NOTE: 、 (ideographic comma / 、) is intentionally NOT converted,
+    # because _concept_label_candidates relies on it for prefix-stripping regex.
+    for fw, hw in [
+        ("：", ":"),
+        ("；", ";"),
+        ("，", ","),
+        ("．", "."),
+        ("！", "!"),
+        ("？", "?"),
+        ("（", "("),
+        ("）", ")"),
+        ("。", "."),
+    ]:
+        result = result.replace(fw, hw)
+    # Remove trailing punctuation that doesn't affect meaning
+    result = result.rstrip(":*。．.")
+    return result
 
 
 def _concept_label_candidates(raw_label: str) -> list[str]:
@@ -76,6 +94,10 @@ def _concept_label_candidates(raw_label: str) -> list[str]:
     without_paren = re.sub(r"[（(].*?[）)]", "", without_prefix).strip()
     if without_paren and without_paren not in candidates:
         candidates.append(without_paren)
+    # Strip trailing number suffixes like " 1", " 2" (parenthesised notes already handled above)
+    without_trailing_num = re.sub(r"\s+\d+$", "", without_paren).strip()
+    if without_trailing_num and without_trailing_num not in candidates:
+        candidates.append(without_trailing_num)
     return candidates
 
 
@@ -284,6 +306,39 @@ def _first_value_cell(
     return None
 
 
+def _find_best_value_column(
+    rows: dict[int, dict[int, dict[str, Any]]],
+) -> int | None:
+    """Find the most common numeric value column index across data rows."""
+    value_columns: list[int] = []
+    for row_index, cells in sorted(rows.items()):
+        label_match = _first_label_cell(cells)
+        if label_match is None:
+            continue
+        label_col = label_match[0]
+        value_match = _first_value_cell(cells, after_column=label_col)
+        if value_match is not None:
+            value_columns.append(value_match[0])
+    if not value_columns:
+        return None
+    return max(set(value_columns), key=value_columns.count)
+
+
+def _is_summary_table_text(raw_table_text: str) -> bool:
+    text = raw_table_text.lower()
+    summary_markers = [
+        "summary",
+        "概要",
+        "highlights",
+        "data",
+        "overview",
+        "精选",
+        "financial summary",
+        "主要财务",
+    ]
+    return any(marker in text for marker in summary_markers)
+
+
 def _source_tables(conn: Connection, extraction_run_id: str) -> list[SourceTable]:
     return [
         SourceTable(
@@ -435,6 +490,7 @@ def extract_facts_for_run(
     )
 
     facts: list[tuple[object, ...]] = []
+    summary_table_ids: set[str] = set()
     report_unit_context = _report_unit_context(conn, report["report_id"])
     for group in _statement_groups(_source_tables(conn, extraction_run_id)):
         statement_type, period_basis = STATEMENT_METADATA[group.table_role]
@@ -452,6 +508,9 @@ def extract_facts_for_run(
 
         for table in group.tables:
             rows = _cells_by_row(conn, table.raw_table_id)
+            if _is_summary_table_text(table.raw_table_text):
+                summary_table_ids.add(table.raw_table_id)
+            best_value_column = _find_best_value_column(rows)
             for row_index, cells in rows.items():
                 label_match = _first_label_cell(cells)
                 if label_match is None:
@@ -467,6 +526,13 @@ def extract_facts_for_run(
                     continue
 
                 value_match = _first_value_cell(cells, after_column=label_column)
+                # Column offset correction: if this row's first value column
+                # deviates from the table-wide common column, prefer the mode column
+                if best_value_column is not None and value_match is not None:
+                    if value_match[0] != best_value_column and best_value_column in cells:
+                        best_cell = cells[best_value_column]
+                        if _parse_decimal(best_cell["raw_text"]) is not None:
+                            value_match = (best_value_column, best_cell)
                 value_column = value_match[0] if value_match is not None else label_column + 1
                 value_cell = value_match[1] if value_match is not None else None
                 raw_value = value_cell["raw_text"] if value_cell is not None else None
@@ -521,6 +587,26 @@ def extract_facts_for_run(
                         _utc_now_iso(),
                     )
                 )
+
+    # Deduplicate facts by (concept_id, statement_scope) to avoid duplicates
+    # when the same concept appears in multiple tables (e.g. Financial Summary
+    # and formal Balance Sheet both having total_assets).
+    # Precedence: more formal table_role (balance_sheet > income_statement > cash_flow),
+    # then non-summary tables, then first occurrence.
+    role_priorities = {
+        "statement.balance_sheet": 3,
+        "statement.income_statement": 2,
+        "statement.cash_flow": 1,
+    }
+    seen: dict[tuple[str, str], tuple[tuple[int, int], int]] = {}
+    for i, fact in enumerate(facts):
+        key = (fact[18], fact[10])
+        role_priority = role_priorities.get(fact[12], 0)
+        is_not_summary = 0 if fact[3] in summary_table_ids else 1
+        priority = (role_priority, is_not_summary)
+        if key not in seen or priority > seen[key][0]:
+            seen[key] = (priority, i)
+    facts = [facts[idx] for _, idx in sorted(seen.values(), key=lambda x: x[1])]
 
     conn.executemany(
         """

@@ -119,6 +119,7 @@ def e2e_run(
         profile_pdf_for_report(conn, report_id)
 
         # Try pdfplumber first, fall back to pymupdf on 0 tables
+        # or when all extracted tables are single-column noise (common in HK PDFs)
         summary = extract_tables_for_report(
             conn,
             report_id,
@@ -127,7 +128,27 @@ def e2e_run(
         run_id = summary.extraction_run_id
         extractor_name = "pdfplumber"
 
-        if summary.table_count == 0:
+        should_fallback = summary.table_count == 0
+        if not should_fallback and summary.table_count > 0:
+            # Check table quality: if most tables are single-column noise,
+            # pdfplumber likely missed the real table structure (common in
+            # annual reports with complex layouts)
+            col_dist = conn.execute(
+                """
+                select column_count, count(*) from raw_tables
+                where extraction_run_id = ?
+                group by column_count
+                """,
+                (run_id,),
+            ).fetchall()
+            if col_dist:
+                single_col = sum(c[1] for c in col_dist if c[0] == 1)
+                total = sum(c[1] for c in col_dist)
+                single_col_pct = single_col / total if total > 0 else 0
+                if single_col_pct > 0.5 and total > 5:
+                    should_fallback = True
+
+        if should_fallback:
             summary = extract_tables_for_report(
                 conn,
                 report_id,

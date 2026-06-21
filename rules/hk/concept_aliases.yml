@@ -1,37 +1,314 @@
 market: hk
 concepts:
+  # ── Balance Sheet ──────────────────────────────────────────────
   cash_and_cash_equivalents:
     confidence: 0.98
     aliases:
       - 現金及現金等價物
+      - 现金及现金等价物
+      - 现金及现金等价物余额
       - cash and cash equivalents
       - bank balances and cash
   total_assets:
     confidence: 0.99
     aliases:
       - 資產總值
+      - 资产总计
+      - 資產總計
       - total assets
   total_liabilities:
     confidence: 0.99
     aliases:
       - 負債總額
+      - 负债合计
+      - 負債總計
       - total liabilities
   total_equity:
     confidence: 0.99
     aliases:
       - 權益總額
+      - 权益合计
+      - 權益總計
       - total equity
+      - total equity attributable to owners of the company
+  total_current_assets:
+    confidence: 0.98
+    aliases:
+      - 流動資產合計
+      - 流动资产合计
+      - total current assets
+      - current assets total
+      - current assets
+  total_non_current_assets:
+    confidence: 0.98
+    aliases:
+      - 非流動資產合計
+      - 非流动资产合计
+      - total non-current assets
+      - non-current assets total
+      - non-current assets
+  total_current_liabilities:
+    confidence: 0.98
+    aliases:
+      - 流動負債合計
+      - 流动负债合计
+      - total current liabilities
+      - current liabilities total
+      - current liabilities
+  total_non_current_liabilities:
+    confidence: 0.98
+    aliases:
+      - 非流動負債合計
+      - 非流动负债合计
+      - total non-current liabilities
+      - non-current liabilities total
+      - non-current liabilities
+  accounts_receivable:
+    confidence: 0.95
+    aliases:
+      - 應收賬款
+      - 应收账款
+      - 應收帳項
+      - 应收账项
+      - 貿易應收款項
+      - 贸易应收款项
+      - trade receivables
+      - accounts receivable
+      - trade and other receivables
+  inventories:
+    confidence: 0.95
+    aliases:
+      - 存貨
+      - 存货
+      - inventories
+      - inventory
+  property_plant_equipment:
+    confidence: 0.95
+    aliases:
+      - 物業、廠房及設備
+      - 物业、厂房及设备
+      - 固定資產
+      - 固定资产
+      - property, plant and equipment
+      - property plant and equipment
+      - fixed assets
+  goodwill:
+    confidence: 0.95
+    aliases:
+      - 商譽
+      - 商誉
+      - goodwill
+  intangible_assets:
+    confidence: 0.95
+    aliases:
+      - 無形資產
+      - 无形资产
+      - intangible assets
+  short_term_borrowings:
+    confidence: 0.95
+    aliases:
+      - 短期借款
+      - 短期借贷
+      - short-term borrowings
+  long_term_borrowings:
+    confidence: 0.95
+    aliases:
+      - 長期借款
+      - 长期借款
+      - 長期借貸
+      - 长期借贷
+      - long-term borrowings
+      - long-term debt
+      - long term debt
+  accounts_payable:
+    confidence: 0.95
+    aliases:
+      - 應付賬款
+      - 应付账款
+      - 貿易應付款項
+      - 贸易应付款项
+      - trade payables
+      - accounts payable
+      - trade and other payables
+  share_capital:
+    confidence: 0.95
+    aliases:
+      - 股本
+      - share capital
+  retained_earnings:
+    confidence: 0.95
+    aliases:
+      - 保留盈利
+      - 留存收益
+      - retained earnings
+
+  # ── Income Statement ───────────────────────────────────────────
   revenue:
     confidence: 0.98
     aliases:
       - revenue
       - 收入
+      - 營業收入
+      - 营业收入
+      - turnover
+  cost_of_revenue:
+    confidence: 0.95
+    aliases:
+      - 收入成本
+      - 營業成本
+      - 营业成本
+      - 收益成本
+      - cost of revenue
+      - cost of sales
+      - cost of goods sold
+      - cost of services
+  gross_profit:
+    confidence: 0.95
+    aliases:
+      - 毛利
+      - gross profit
+  operating_income:
+    confidence: 0.98
+    aliases:
+      - 經營溢利
+      - 经营溢利
+      - 營業利潤
+      - 营业利润
+      - operating profit
+      - income from operations
+      - profit from operations
+  operating_expenses:
+    confidence: 0.95
+    aliases:
+      - 經營開支
+      - 经营开支
+      - 營業費用
+      - 营业费用
+      - operating expenses
+      - selling and marketing expenses
+      - selling, general and administrative
+  research_development_expenses:
+    confidence: 0.95
+    aliases:
+      - 研發開支
+      - 研发开支
+      - 研發費用
+      - 研发费用
+      - research and development expenses
+      - research and development
+  income_tax_expense:
+    confidence: 0.95
+    aliases:
+      - 所得稅開支
+      - 所得税开支
+      - 所得稅費用
+      - 所得税费用
+      - income tax
+      - income tax expense
+      - taxation
   net_profit:
     confidence: 0.98
     aliases:
       - profit for the year
       - 年內溢利
+      - 年内溢利
+      - net profit
+      - net income
+  net_profit_attributable_to_parent:
+    confidence: 0.95
+    aliases:
+      - 本公司權益股東應佔溢利
+      - 本公司权益股东应占溢利
+      - 歸屬於母公司股東的淨利潤
+      - 归属于母公司股东的净利润
+      - net profit attributable to equity holders
+  comprehensive_income:
+    confidence: 0.95
+    aliases:
+      - 全面收益總額
+      - 全面收益总额
+      - total comprehensive income
+      - comprehensive income
+  ebitda:
+    confidence: 0.85
+    aliases:
+      - ebitda
+      - 息稅折舊攤銷前利潤
+      - 息税折旧摊销前利润
+  basic_earnings_per_share:
+    confidence: 0.95
+    aliases:
+      - 每股基本盈利
+      - basic earnings per share
+  diluted_earnings_per_share:
+    confidence: 0.95
+    aliases:
+      - 每股攤薄盈利
+      - 每股摊薄盈利
+      - diluted earnings per share
+
+  # ── Cash Flow Statement ────────────────────────────────────────
   net_cash_flow_from_operating:
     confidence: 0.98
     aliases:
+      - 經營活動所得現金淨額
+      - 经营活动所得现金净额
       - net cash generated from operating activities
+      - net cash from operating activities
+  net_cash_used_in_investing:
+    confidence: 0.98
+    aliases:
+      - 投資活動所用現金淨額
+      - 投资活动所用现金净额
+      - net cash used in investing activities
+      - net cash from investing activities
+  net_cash_from_financing:
+    confidence: 0.98
+    aliases:
+      - 融資活動所得現金淨額
+      - 融资活动所得现金净额
+      - net cash from financing activities
+      - net cash generated from financing activities
+  capital_expenditure:
+    confidence: 0.85
+    aliases:
+      - 資本開支
+      - 资本开支
+      - 資本支出
+      - 资本支出
+      - capital expenditure
+      - capital expenditures
+      - capex
+      - purchase of fixed assets
+  dividends_paid:
+    confidence: 0.85
+    aliases:
+      - 已付股息
+      - dividends paid
+  depreciation_amortization:
+    confidence: 0.85
+    aliases:
+      - 折舊及攤銷
+      - 折旧及摊销
+      - depreciation and amortization
+
+  # ── Additional ─────────────────────────────────────────────────
+  total_shareholders_equity:
+    confidence: 0.95
+    aliases:
+      - 股東權益合計
+      - 股东权益合计
+      - total shareholders' equity
+      - total shareholders equity
+  working_capital:
+    confidence: 0.85
+    aliases:
+      - 營運資金
+      - 营运资金
+      - working capital
+  free_cash_flow:
+    confidence: 0.85
+    aliases:
+      - 自由現金流
+      - 自由现金流
+      - free cash flow

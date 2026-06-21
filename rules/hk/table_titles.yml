@@ -1,41 +1,127 @@
 market: hk
+# ── Table title patterns for Hong-Kong market ──────────────────────
+# Each statement role has three groups:
+#   include  — matched at confidence 0.85 (likely but potentially
+#              non-consolidated or ambiguous wording)
+#   prefer   — matched at confidence 0.95 (clearly identifies the
+#              statement type, usually with "consolidated" or "综合")
+#   exclude  — if any keyword matches context_text the role is skipped
+#
+# NOTE about "Financial Summary" / "财务概要" / "Selected Financial Data":
+# These section headers can appear near a true financial statement but
+# often embed summary data that would duplicate facts already captured
+# from the full statement. They are deliberately excluded here to avoid
+# double-counting. If you want to classify them, add the appropriate
+# patterns to `include` and accept possible fact duplication.
 statement_titles:
   statement.balance_sheet:
     include:
+      # Exact IFRS / HK GAAP names (English, any case)
       - consolidated statement of financial position
       - consolidated balance sheet
+      - statement of financial position
+      - balance sheet
+      # Traditional Chinese
       - 綜合財務狀況表
       - 綜合資產負債表
+      # Simplified Chinese
+      - 财务状况表
+      - 资产负债表
+      - 综合财务状况表
+      - 综合资产负债表
+      - 合并资产负债表
     prefer:
       - consolidated statement of financial position
       - consolidated balance sheet
       - 綜合財務狀況表
       - 綜合資產負債表
+      - 综合财务状况表
+      - 综合资产负债表
+      - 合并资产负债表
     exclude:
       - company statement of financial position
       - 公司財務狀況表
+      - 公司财务状况表
+      - 母公司资产负债表
+      - parent company balance sheet
+      - company balance sheet
+      - company statement of affairs
   statement.income_statement:
     include:
+      # IFRS / HK GAAP primary
       - consolidated statement of profit or loss
       - consolidated income statement
+      - consolidated statement of profit or loss and other comprehensive income
+      - consolidated statement of comprehensive income
+      # English short / generic forms
+      - statement of profit or loss
+      - income statement
+      - statement of profit or loss and other comprehensive income
+      - statement of comprehensive income
+      # Traditional Chinese
       - 綜合損益表
       - 綜合收益表
+      # Simplified Chinese
+      - 损益表
+      - 收益表
+      - 利润表
+      - 全面收益表
+      - 综合损益表
+      - 综合收益表
+      - 综合利润表
+      - 综合全面收益表
+      - 合并利润表
     prefer:
       - consolidated statement of profit or loss
       - consolidated income statement
+      - consolidated statement of profit or loss and other comprehensive income
+      - consolidated statement of comprehensive income
       - 綜合損益表
       - 綜合收益表
+      - 综合损益表
+      - 综合收益表
+      - 综合利润表
+      - 综合全面收益表
+      - 合并利润表
+    exclude:
+      - company statement of profit or loss
+      - company income statement
   statement.cash_flow:
     include:
+      # IFRS / HK GAAP primary
       - consolidated statement of cash flows
+      - consolidated cash flow statement
+      # English short / generic forms
+      - statement of cash flows
+      - cash flow statement
+      # Traditional Chinese
       - 綜合現金流量表
+      # Simplified Chinese
+      - 现金流量表
+      - 综合现金流量表
+      - 合并现金流量表
+      - 现金流动表
     prefer:
       - consolidated statement of cash flows
+      - consolidated cash flow statement
       - 綜合現金流量表
+      - 综合现金流量表
+      - 合并现金流量表
+    exclude:
+      - company statement of cash flows
+      - company cash flow statement
+
+# ── Scope keywords ─────────────────────────────────────────────────
+# Used to determine whether a statement is consolidated or parent-only.
+# "母公司" has special handling: it is checked after stripping the
+# common line-item prefix "归属于母公司" / "归属母公司".
 scope_keywords:
   consolidated:
     - consolidated
     - 綜合
+    - 综合
+    - 合并
   parent:
     - company
     - 公司
+    - 母公司

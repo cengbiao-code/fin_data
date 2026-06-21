@@ -29,3 +29,7 @@ graphify-out/
 
 # Git worktrees used for parallel issue work
 .worktrees/
+
+# Claude Code skill cache and lock
+.agents/
+skills-lock.json

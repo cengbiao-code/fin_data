@@ -196,9 +196,9 @@ def _write_qa_sheet(ws: Any, decision: ApprovalDecision) -> None:
     for r_idx, flag in enumerate(decision.qa_flags, 2):
         sev_cell = ws.cell(row=r_idx, column=1)
         if flag.severity == "error":
-            sev_cell.fill = PatternFill("solid", fgColor="FDD")
+            sev_cell.fill = PatternFill("solid", fgColor="FFDDDD")
         elif flag.severity == "warning":
-            sev_cell.fill = PatternFill("solid", fgColor="FFE")
+            sev_cell.fill = PatternFill("solid", fgColor="FFFFEE")
 
 
 def _write_approval_sheet(ws: Any, decision: ApprovalDecision) -> None:

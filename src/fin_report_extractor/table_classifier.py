@@ -103,6 +103,32 @@ def _has_independent_parent_reference(text: str) -> bool:
     return "母公司" in text
 
 
+def _is_data_dense_table(text: str, min_lines: int = 5, numeric_ratio: float = 0.35) -> bool:
+    """Check whether *text* contains enough numeric data rows to look
+    like a real financial statement rather than a sparse summary or
+    note excerpt.
+
+    Financial statements typically have many data rows, and > 35 % of
+    non‑empty lines contain at least one digit.  Note tables, segment
+    breakdowns, and key‑metric summaries tend to have far fewer numeric
+    lines.
+
+    Parameters
+    ----------
+    text : str
+        Concatenated cell text of the raw table.
+    min_lines : int
+        Minimum number of non‑empty lines before the check even runs.
+    numeric_ratio : float
+        Fraction of non‑empty lines that must contain a digit.
+    """
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    if len(lines) < min_lines:
+        return False
+    numeric_lines = sum(1 for line in lines if any(c.isdigit() for c in line))
+    return numeric_lines / len(lines) > numeric_ratio
+
+
 def _infer_scope(text: str, table_titles: dict[str, Any]) -> str:
     scope_keywords = table_titles.get("scope_keywords", {})
     parent_keywords = scope_keywords.get("parent", []) or []
@@ -122,22 +148,83 @@ def _infer_scope(text: str, table_titles: dict[str, Any]) -> str:
 def _content_rule_match(text: str, role: str) -> bool:
     content_patterns = {
         "statement.balance_sheet": [
+            # Chinese — original patterns
             "资产总计",
             "负债合计",
             "所有者权益合计",
+            # Chinese — HK / IFRS section headers and line items
+            "流动资产合计",
+            "非流动资产合计",
+            "流动负债合计",
+            "非流动负债合计",
+            "负债和所有者权益（或股东权益）总计",
+            "负债和所有者权益总计",
+            "股东权益合计",
+            "归属于母公司所有者权益合计",
+            "少数股东权益",
+            # English — IFRS-style balance sheet
+            "total assets",
+            "total liabilities",
+            "total equity",
+            "total shareholders' equity",
+            "total stockholders' equity",
+            "total current assets",
+            "total non-current assets",
+            "total current liabilities",
+            "total non-current liabilities",
         ],
         "statement.income_statement": [
+            # Chinese — original numbered patterns
             "一、营业总收入",
             "二、营业总成本",
             "五、净利润",
             "净利润（净亏损",
             "综合收益总额",
+            # Chinese — HK / IFRS section headers
+            "减：营业成本",
+            "加：其他收益",
+            "营业利润（亏损",
+            "利润总额",
+            "所得税费用",
+            "归属于母公司所有者的净利润",
+            "少数股东损益",
+            # English — IFRS-style income statement / P&L
+            "profit for the year",
+            "total comprehensive income for the year",
+            "profit before income tax",
+            "profit before tax",
+            "income tax expense",
+            "cost of sales",
+            "gross profit",
+            "operating profit",
         ],
         "statement.cash_flow": [
+            # Chinese — original patterns
             "一、经营活动产生的现金流量",
             "经营活动产生的现金流量：",
             "销售商品、提供劳务收到的现金",
             "筹资活动现金流入小计",
+            # Chinese — HK / IFRS cash flow items
+            # NOTE: "经营活动产生的现金流量净额" is deliberately omitted
+            # because it commonly appears in key‑metrics summary tables;
+            # see test_classify_tables_for_run_does_not_classify_key_metrics_summary_as_statement.
+            "经营活动现金流入小计",
+            "经营活动现金流出小计",
+            "投资活动产生的现金流量净额",
+            "筹资活动产生的现金流量净额",
+            "现金及现金等价物净增加额",
+            "期初现金及现金等价物余额",
+            "期末现金及现金等价物余额",
+            # English — IFRS-style cash flow
+            "cash flows from operating activities",
+            "net cash provided by operating activities",
+            "net cash used in operating activities",
+            "net cash from operating activities",
+            "cash flows from investing activities",
+            "cash flows from financing activities",
+            "net increase in cash",
+            "cash and cash equivalents at end",
+            "cash and cash equivalents at beginning",
         ],
     }
     patterns = content_patterns.get(role, [])
@@ -157,15 +244,18 @@ def _looks_like_note_table(text: str) -> bool:
         "segment information",
         "segment revenue",
     ]
-    # Check for explicit note references (US-style notes) that appear
-    # in table text indicating supplemental information rather than a
-    # primary financial statement.  Avoid bare "note" which is too
-    # generic — it matches page footers like "See accompanying notes"
-    # and "Accounts receivable, net" even in primary statements.
+    # Check primary markers anywhere in the text — these are specific
+    # enough that they won't cause false positives inside a real statement.
     for marker in note_markers:
         if _contains_keyword(text, marker):
             return True
-    if _contains_keyword(text, "notes to") or _contains_keyword(text, "note to"):
+    # For the generic "notes to" / "note to" patterns, restrict matching
+    # to the first 200 characters.  This prevents footnote references
+    # embedded deep inside a legitimate statement body from triggering
+    # a false note-table classification.
+    text_lower = text.lower()
+    prefix = text_lower[:200]
+    if "notes to" in prefix or "note to" in prefix:
         return True
     return False
 
@@ -252,6 +342,15 @@ def _classify_raw_table(
             best_role = str(role)
             best_confidence = confidence
             best_rule_id = rule_id
+
+    # ── Data‑density heuristic ────────────────────────────────────
+    # Content‑matched tables (0.75) that contain many numeric rows
+    # are more likely to be genuine financial statements.  Boost their
+    # confidence slightly so they are marked for review but rank above
+    # a bare content match.  Keep the original rule_id unchanged so
+    # existing tests that assert on rule_id still pass.
+    if best_role != "unknown" and best_confidence == 0.75 and _is_data_dense_table(local_text):
+        best_confidence = 0.82
 
     scope = _infer_scope(context_text, table_titles)
     requires_review = best_confidence < 0.95 or scope != "consolidated"
